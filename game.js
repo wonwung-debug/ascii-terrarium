@@ -2,11 +2,11 @@
 /* 아스키 테라리움 프로토타입 v2 — 조명 ON/OFF, 코지 레이아웃 */
 
 // ───────── 상수 ─────────
-const W = 24, H = 22, SOIL = 5, AIR = H - SOIL, BASE_Y = AIR - 1;
+const W = 36, H = 16, SOIL = 4, AIR = H - SOIL, BASE_Y = AIR - 1;
 const DAY = 600;                       // 1배속: 현실 10분 = 1일
 const SPEEDS = [1, 10, 60];            // 10배: 1분 = 1일, 60배: 10초 = 1일
 const BROWN = '#92400e';
-const SAVE_KEY = 'ascii-terrarium-v2';
+const SAVE_KEY = 'ascii-terrarium-v3';
 const PLANT_COST = 10, AUTO_COST = 30;
 const SPRAY_COOLDOWN = 3000;
 const JAR = { name: '메이슨', evap: 12 };
@@ -15,7 +15,7 @@ const OVER_CHARS = 'x{};~X';
 const P = {
   bamboo:   { name: '달빛 대나무', cat: '식물', light: 'shade', hum: [50, 70], color: '#86efac', glow: { '=': '#bfdbfe', '|': '#a7f3d0' },
     stages: [['^'], ['|', '=', '|'], ['\\|/', '|', '=', '|', '=', '|'], ['~ } ~', '{ x {', '\\|/', '|', '=', '|']] },
-  silkmoss: { name: '비단 이끼', cat: '이끼', light: 'shade', hum: [70, 90], color: '#34d399',
+  silkmoss: { name: '비단 이끼', cat: '이끼', ground: true, light: 'shade', hum: [70, 90], color: '#34d399',
     stages: [['. , .'], [',;, .;, ,;,'], ['wWw,mMm,wWw,mMm'], ['wWw}mMm{wWw;mMm']] },
   mushroom: { name: '붉은 갱버섯', cat: '이끼', light: 'shade', hum: [80, 100], color: '#f87171', nightColor: '#60a5fa',
     stages: [['.'], ['(o)', '|'], ['.-----.', '(  o  )', '|', '|'], ['x-----x', '(  x  )', '|', '|']] },
@@ -29,7 +29,7 @@ const P = {
     stages: [['|', '|'], ['|/', '|', '|'], ['.-^-.', '/|\\', '|', '|'], ['~.-^-.~', 'x /|\\ x', '|', ';|', '|;']] },
   babytears:{ name: '아기눈물풀', cat: '식물', light: 'sun', hum: [60, 80], color: '#4ade80', over: '#78350f',
     stages: [['.o.'], ['oo', 'oo*o'], ['o*', 'oo', 'oooo'], [';x', ';x;', ';x;ooo']] },
-  lotusmoss:{ name: '연꽃이끼', cat: '이끼', light: 'sun', hum: [80, 100], color: '#a3e635', over: '#713f12',
+  lotusmoss:{ name: '연꽃이끼', cat: '이끼', ground: true, light: 'sun', hum: [80, 100], color: '#a3e635', over: '#713f12',
     stages: [['~ o ~'], ['~ oo ~ oo ~'], ['oOooOooOo'], ['xXx;oOo;xXx']] },
   bluestar: { name: '블루 스타 고사리', cat: '식물', light: 'shade', hum: [60, 80], color: '#2dd4bf', caution: true,
     stages: [[','], ['(  |  )', '`--|--\''], ['~  (  )  ~', '\\  ||  /', '`-/-\''], ['x  (  )  x', ';  ||  ;', '`~/~\'']] },
@@ -55,7 +55,7 @@ for (const d of Object.values(P)) {
 // ───────── 상태 ─────────
 function newState() {
   return {
-    t: 0, speedIdx: 0, hum: 70, lid: true, lightOn: true, cash: 100,
+    t: 0, speedIdx: 0, hum: 70, lid: true, light: 70, cash: 100,
     autoOwned: false, autoOn: false, autoAcc: 0,
     plants: [], nextId: 1, log: [],
     crit: {
@@ -74,6 +74,13 @@ const dayNum = () => Math.floor(S.t / DAY) + 1;
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const rowHum = y => clamp(S.hum + 20 - 40 * (BASE_Y - y) / (AIR - 1));
 const puddle = () => S.hum >= 90;
+const lit = () => S.light >= 40;
+function humStatus() {
+  const l = S.plants.filter(p => !p.dead);
+  const dry = l.length ? l.some(p => needsOf(p).includes('건조')) : S.hum < 40;
+  const wet = l.length ? l.some(p => needsOf(p).includes('과습')) : S.hum >= 88;
+  return dry ? ['건조', 'red'] : wet ? ['과습', 'blue'] : ['적당', 'green'];
+}
 const rnd = n => Math.floor(Math.random() * n);
 function humWord(h = S.hum) {
   return h >= 90 ? '흥건함' : h >= 75 ? '촉촉함' : h >= 55 ? '적당함' : h >= 35 ? '건조함' : '바싹 마름';
@@ -89,26 +96,35 @@ function addLog(msg) {
 function stageOf(p) {
   if (p.growth < 1) return 0;
   if (p.growth < 3) return 1;
-  if (p.growth < 6 || P[p.type].ivy) return 2;
+  if (p.growth < 6 || P[p.type].ivy || P[p.type].ground) return 2;
   return 3;
 }
+// 아이비: 최종 단계 이후 하루 2칸씩 병을 타고 올라가고, 천장에 닿으면 천장을 따라 기어간다
+const ivyLen = p => p.stage < 2 ? 0 : 3 + Math.floor((p.growth - 3) * 2);
 function artOf(p) {
   const d = P[p.type];
   if (d.ivy && p.stage >= 2) {
-    const n = clamp(3 + Math.floor(p.growth - 3), 3, AIR - 2);
-    return Array.from({ length: n }, (_, i) => (i % 2 ? ' ~v~' : '~v~ '));
+    const n = Math.min(ivyLen(p), AIR);
+    return Array.from({ length: n }, (_, i) => ((n - i) % 2 ? '~v~ ' : ' ~v~'));
   }
   return d.stages[p.stage];
 }
-const cellCount = p => artOf(p).join('').replace(/ /g, '').length;
-const plantHum = p => rowHum(BASE_Y - Math.floor((artOf(p).length - 1) / 2));
-function footprint(type, x) { const w = P[type].width, l = x - Math.floor(w / 2); return [l, l + w - 1]; }
+const ivyCeil = p => P[p.type].ivy ? Math.min(Math.max(0, ivyLen(p) - AIR), W - 2) : 0;
+// 바닥 이끼: 최종 단계 이후 트리밍 전까지 양옆으로 번져 흙을 덮는다
+function mossSpan(p) {
+  const line = P[p.type].stages[p.stage][0], half = Math.floor(line.length / 2);
+  const spread = p.stage >= 2 ? Math.floor((p.growth - 3) * 2) : 0;
+  return [Math.max(0, p.x - half - spread), Math.min(W - 1, p.x - half + line.length - 1 + spread)];
+}
+const cellCount = p => P[p.type].ground ? mossSpan(p)[1] - mossSpan(p)[0] + 1 : artOf(p).join('').replace(/ /g, '').length;
+const plantHum = p => P[p.type].ground ? rowHum(BASE_Y) : rowHum(BASE_Y - Math.floor((artOf(p).length - 1) / 2));
+function footprint(type, x) { const w = P[type].ground ? P[type].stages[0][0].length : P[type].width, l = x - Math.floor(w / 2); return [l, l + w - 1]; }
 function canPlace(type, x) {
   const [l, r] = footprint(type, x);
   if (l < 0 || r >= W) return false;
-  const moss = P[type].cat === '이끼';
+  const moss = !!P[type].ground;
   return !S.plants.some(q => {
-    if ((P[q.type].cat === '이끼') !== moss) return false;
+    if (!!P[q.type].ground !== moss) return false;
     const [ql, qr] = footprint(q.type, q.x);
     return !(r < ql || l > qr);
   });
@@ -121,15 +137,15 @@ function place(type, x) {
   addLog(`${P[type].name}을(를) 심었다 🌱`);
   ui.placing = null;
 }
-const needsTrim = p => !p.dead && (p.stage === 3 || p.brown > 0 || (P[p.type].ivy && p.growth >= 6));
+const needsTrim = p => !p.dead && (p.stage === 3 || p.brown > 0 || ivyCeil(p) > 0);
 function needsOf(p) {
   const d = P[p.type], h = plantHum(p), out = [];
-  if (p.dead) return ['고사 — 치워주세요'];
+  if (p.dead) return ['고사 - 트리밍으로 치우기'];
   if (d.caution && puddle()) out.push('과습');
   else if (h > d.hum[1]) out.push('과습');
   if (h < d.hum[0]) out.push('건조');
   if (needsTrim(p)) out.push('트리밍 필요');
-  if (d.light === 'sun' && !S.lightOn) out.push('빛 부족');
+  if (d.light === 'sun' && !lit()) out.push('조도 부족');
   return out;
 }
 
@@ -152,11 +168,11 @@ function updatePlant(p, dt) {
   p.browning = false;
   p.health = Math.min(1, p.health + dt / (DAY * 2));
   // 양지 식물은 빛이 없으면 성장이 멈춘다
-  if (d.light === 'sun' && !S.lightOn) return;
+  if (d.light === 'sun' && !lit()) return;
   let r = dist > 0 ? 0.5 : 1;
   if (S.crit.pill.length) r *= 1.1;
   if (p.type === 'fittonia' && S.crit.moths.length) r *= 1.2;
-  p.growth += r * dt / DAY;
+  p.growth = Math.min(p.growth + r * dt / DAY, d.ivy ? 3 + (AIR + W) / 2 : d.ground ? 3 + W / 2 : 99);
   const prev = p.stage;
   p.stage = stageOf(p);
   if (p.stage > prev) addLog(`${d.name}: ${['', '성장 2단계가 되었다', '성장 3단계! 다 자랐다', '웃자라서 끝이 갈색으로 비틀렸다'][p.stage]}`);
@@ -167,7 +183,8 @@ function trim(p) {
   let did = false;
   if (p.brown > 0) { p.brown = 0; p.brownAcc = 0; did = true; }
   if (p.stage === 3) { p.growth = 3; p.stage = 2; did = true; }
-  else if (d.ivy && p.growth >= 4) { p.growth -= 1; did = true; }
+  else if (d.ivy && p.growth >= 4) { p.growth = Math.max(3, Math.min(p.growth, 3 + (AIR + W) / 2) - 2); did = true; }
+  else if (d.ground && p.growth > 3.5) { p.growth = 3; did = true; }
   if (S.crit.aphidOn === p.id && S.crit.aphids > 0) {
     S.crit.aphids = 0; S.crit.lady = 0; S.crit.aphidCd = DAY / 2;
     addLog('갈색 잎을 다듬자 진딧물도 사라졌다');
@@ -214,7 +231,7 @@ function updateCreatures(dt) {
   if (!c.snail && c.humAcc >= DAY * 3 && l.length) { c.snail = { plant: l[rnd(l.length)].id }; addLog('촉촉한 병에 달팽이가 찾아왔다 _@/'); }
   if (c.snail && (S.hum < 60 || !l.some(p => p.id === c.snail.plant))) { c.snail = null; c.humAcc = 0; addLog('달팽이가 떠났다'); }
   // 반딧불이: 조명 OFF + 안정도 85%↑
-  const wantFlies = !S.lightOn && l.length && stability() >= 85 ? 3 : 0;
+  const wantFlies = !lit() && l.length && stability() >= 85 ? 3 : 0;
   if (c.flies.length < wantFlies && Math.random() < dt / 20) {
     c.flies.push({ x: 2 + rnd(W - 4), y: 2 + rnd(AIR - 6), on: true });
     if (c.flies.length === 1) addLog('어둠 속에서 반딧불이가 반짝인다 *');
@@ -222,7 +239,7 @@ function updateCreatures(dt) {
   if (!wantFlies && c.flies.length) c.flies = [];
   // 나방: 조명 ON + 피토니아 꽃
   const flower = l.find(p => p.type === 'fittonia' && p.stage === 2);
-  const wantMoths = S.lightOn && flower ? 2 : 0;
+  const wantMoths = lit() && flower ? 2 : 0;
   if (c.moths.length < wantMoths && Math.random() < dt / 60) {
     c.moths.push({ x: rnd(W - 3), y: 1 + rnd(6), up: true });
     if (c.moths.length === 1) addLog('피토니아 꽃에 나방이 날아왔다 \\v/');
@@ -263,7 +280,7 @@ function updateCreatures(dt) {
 
 // ───────── 시뮬레이션 ─────────
 function step(dt) {
-  const mult = (S.lightOn ? 1 : 0.5) * (S.lid ? 1 : 2);
+  const mult = (0.5 + S.light / 200) * (S.lid ? 1 : 2);
   S.hum = clamp(S.hum - JAR.evap / DAY * mult * dt);
   if (S.autoOwned && S.autoOn) {
     S.autoAcc -= dt;
@@ -336,13 +353,35 @@ function buildGrid() {
   const ch = Array.from({ length: H }, () => Array(W).fill(' '));
   const col = Array.from({ length: H }, () => Array(W).fill(''));
   const own = Array.from({ length: H }, () => Array(W).fill(0));
-  const dark = !S.lightOn;
+  const dark = !lit();
   for (let r = 0; r < SOIL; r++) for (let x = 0; x < W; x++) { ch[AIR + r][x] = soilPattern[r][x]; col[AIR + r][x] = SOIL_COL[r]; }
   if (puddle()) for (let x = 0; x < W; x++) { ch[AIR][x] = '~'; col[AIR][x] = '#7cc4e0'; }
-  const order = [...S.plants].sort((a, b) => (P[a.type].cat === '이끼' ? 0 : 1) - (P[b.type].cat === '이끼' ? 0 : 1));
+  const order = [...S.plants].sort((a, b) => (P[a.type].ground ? 0 : 1) - (P[b.type].ground ? 0 : 1));
   for (const p of order) {
     const d = P[p.type], lines = artOf(p);
     let browned = 0;
+    if (d.ground) {
+      // 흙 맨 윗줄을 덮으며 번진다
+      const [l, r] = mossSpan(p), pat = d.stages[p.stage][0], half = Math.floor(pat.length / 2);
+      for (let x = l; x <= r; x++) {
+        const c = pat[(((x - (p.x - half)) % pat.length) + pat.length) % pat.length];
+        if (c === ' ' && p.stage < 2) continue;
+        let color = d.color;
+        if (browned < p.brown) { color = BROWN; browned++; }
+        if (p.dead) color = '#6b5d4f';
+        ch[AIR][x] = c === ' ' ? ',' : c; col[AIR][x] = color; own[AIR][x] = p.id;
+      }
+      continue;
+    }
+    const ceil = ivyCeil(p);
+    if (ceil) {
+      const dir = p.x < W / 2 ? 1 : -1;
+      for (let i = 1; i <= ceil; i++) {
+        const x = p.x + dir * i;
+        if (x < 0 || x >= W) break;
+        ch[0][x] = i % 2 ? '~' : 'v'; col[0][x] = p.dead ? '#6b5d4f' : d.color; own[0][x] = p.id;
+      }
+    }
     lines.forEach((line, i) => {
       const y = BASE_Y - (lines.length - 1 - i), start = p.x - Math.floor(line.length / 2);
       for (let j = 0; j < line.length; j++) {
@@ -406,17 +445,19 @@ function renderJar() {
   lines.push(rowHTML([' ', "'", ...'-'.repeat(W - 2), "'", ' '], Array(W + 2).fill(glass)));
   const html = lines.join('\n');
   if (html !== ui.jarHTML) { $('jar').innerHTML = html; ui.jarHTML = html; }
-  $('jar').className = (S.lightOn ? 'lit' : 'dark') + (ui.placing ? ' placing' : '');
+  $('jar').className = (lit() ? 'lit' : 'dark') + (ui.placing ? ' placing' : '');
 }
 
 function renderTop() {
-  $('env').textContent = `습도: ${humWord()}    조도: ${S.lightOn ? '밝음' : '어두움'}    캐시: ${S.cash}`;
+  const [hw, hc] = humStatus();
+  $('humTxt').innerHTML = `습도: ${Math.round(S.hum)}% <span class="${hc}">${hw}</span>`;
+  $('lightTxt').innerHTML = `${S.light}% <span class="${lit() ? 'green' : 'red'}">${lit() ? '밝음' : '어두움'}</span>`;
+  if (+$('lightSlider').value !== S.light) $('lightSlider').value = S.light;
   document.querySelectorAll('[data-speed]').forEach(b => {
     const on = +b.dataset.speed === S.speedIdx, lbl = ['1배', '10배', '60배'][b.dataset.speed];
     b.textContent = on ? `[${lbl}]` : ` ${lbl} `;
     b.classList.toggle('on', on);
   });
-  $('btnLight').textContent = `[ 조명: ${S.lightOn ? 'ON' : 'OFF'} ]`;
   $('btnLid').textContent = `[ 뚜껑: ${S.lid ? '닫힘' : '열림'} ]`;
   $('btnTrim').textContent = ui.mode === 'trim' ? '[ 트리밍 ! ]' : '[ 트리밍 ]';
   $('btnTrim').classList.toggle('warnOn', ui.mode === 'trim');
@@ -430,7 +471,7 @@ const CRIT_INFO = () => {
   out.push(['톡토기', c.spring.length, '흙 위를 폴짝']);
   out.push(['공벌레', c.pill.length, c.pill.some(b => b.curl) ? '몸을 말고 쉬는 중' : '순찰 중']);
   if (c.snail) out.push(['달팽이', 1, '유리벽을 오르는 중']);
-  if (c.worms) out.push(['지렁이', c.worms, S.lightOn ? '흙 속에 숨음' : '흙 위로 나옴']);
+  if (c.worms) out.push(['지렁이', c.worms, lit() ? '흙 속에 숨음' : '흙 위로 나옴']);
   if (c.flies.length) out.push(['반딧불이', c.flies.length, '어둠 속에서 반짝']);
   if (c.moths.length) out.push(['나방', c.moths.length, '꽃가루를 옮기는 중']);
   if (c.aphids) out.push(['진딧물', c.aphids, '새순을 갉아먹는 중']);
@@ -441,7 +482,14 @@ const CRIT_INFO = () => {
 const pad = (s, n) => { let w = 0; for (const ch of s) w += /[가-힣]/.test(ch) ? 2 : 1; return s + ' '.repeat(Math.max(1, n - w)); };
 
 function renderStatus() {
-  const head = `<span class="t">[ 테라리움 상태 ]</span>  ${dayNum()}일차 / 조명 ${S.lightOn ? '켜짐' : '꺼짐'} (안정도 ${Math.round(stability())}%)`;
+  const l = living(), all = l.flatMap(needsOf), need = [];
+  if (all.includes('건조')) need.push(['분무 필요', 'red']);
+  if (all.includes('과습')) need.push([S.lid ? '환기 필요' : '분무 중단', 'blue']);
+  if (all.includes('조도 부족')) need.push(['조도 필요', 'red']);
+  if (l.some(needsTrim) || S.plants.some(p => p.dead)) need.push(['트리밍 필요', 'red']);
+  if (S.crit.aphids) need.push(['진딧물', 'red']);
+  const st = need.length ? need.map(([t, c]) => `<span class="${c}">${t}</span>`).join(', ') : (l.length ? '<span class="green">안정됨</span>' : '빈 병');
+  const head = `<span class="t">[ 테라리움 상태 ]</span>  ${dayNum()}일차 / ${st} / 안정도 ${Math.round(stability())}%`;
   if (head !== ui.headHTML) { $('statusHead').innerHTML = head; ui.headHTML = head; }
   if (ui.seedOpen) return;
   let html = '';
@@ -449,8 +497,8 @@ function renderStatus() {
   for (const p of S.plants) {
     const d = P[p.type], needs = needsOf(p), bad = needs.length > 0;
     const stg = p.dead ? '시듦' : `성장 ${p.stage + 1}단계`;
-    const tags = bad ? `<span class="bad">${needs.map(n => `[${n}]`).join(' ')}</span>` : '<span class="good">[건강]</span>';
-    html += `<div class="ln">${bad ? '<span class="bad">!</span>' : '*'} <span class="c" style="color:${d.color}">${esc(pad(d.name, 20))}</span>${pad('[' + stg + ']', 14)}${tags}</div>`;
+    const tags = bad ? needs.map(n => `<span class="${n === '과습' ? 'blue' : 'red'}">[${n}]</span>`).join(' ') : '<span class="green">[건강]</span>';
+    html += `<div class="ln">${bad ? '<span class="red">!</span>' : '*'} ${esc(pad(d.name, 20))}${pad('[' + stg + ']', 14)}${tags}</div>`;
   }
   for (const [nm, n, st] of CRIT_INFO()) html += `<div class="ln">* ${esc(pad(nm + ' x' + n, 20))}[${st}]</div>`;
   if (html !== ui.statusHTML) { $('statusList').innerHTML = html; ui.statusHTML = html; }
@@ -514,7 +562,8 @@ function cellAt(e) {
 function bind() {
   document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { S.speedIdx = +b.dataset.speed; render(); });
   $('btnSpray').onclick = () => { manualSpray(); render(); };
-  $('btnLight').onclick = () => { S.lightOn = !S.lightOn; addLog(S.lightOn ? '조명을 켰다' : '조명을 껐다'); render(); };
+  $('lightSlider').oninput = e => { S.light = +e.target.value; render(); };
+  $('lightSlider').onchange = () => addLog(`조도를 ${S.light}%로 맞췄다`);
   $('btnLid').onclick = () => { S.lid = !S.lid; addLog(S.lid ? '뚜껑을 닫았다' : '뚜껑을 열었다 (증발 2배)'); render(); };
   $('btnTrim').onclick = () => { ui.mode = ui.mode === 'trim' ? null : 'trim'; ui.placing = null; $('hint').textContent = modeHint() || ' '; render(); };
   $('btnSeed').onclick = () => (ui.seedOpen ? closeSeed() : openSeed());
@@ -574,7 +623,6 @@ function load() {
 load();
 bind();
 render();
-checkAlerts();
 let last = performance.now(), saveAcc = 0, frame = 0;
 setInterval(() => {
   const now = performance.now(), real = Math.min(1, (now - last) / 1000);
@@ -582,7 +630,7 @@ setInterval(() => {
   simulate(real * SPEEDS[S.speedIdx]);
   if (++frame % 2 === 0) animate();
   render();
-  checkAlerts();
+
   saveAcc += real;
   if (saveAcc > 5) { saveAcc = 0; save(); }
 }, 250);

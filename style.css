@@ -71,3 +71,14 @@ body {
 #jar { line-height: 1.2; }
 #log { scrollbar-width: none; }
 #log::-webkit-scrollbar { display: none; }
+
+/* v4: 컨트롤은 전부 검정, 상태만 색 */
+.ab.on, .ab.warnOn { color: #1a1a1a; font-weight: 700; }
+.red { color: #dc2626; } .green { color: #15803d; } .blue { color: #2563eb; }
+#statusHead .red, #statusHead .green, #statusHead .blue, #humTxt span, #lightTxt span { font-weight: 700; }
+.lightCtl { display: inline-flex; align-items: center; gap: .6ch; }
+#lightSlider { width: 12ch; height: 1em; margin: 0; accent-color: #1a1a1a; cursor: pointer; }
+#lightTxt { display: inline-block; min-width: 10ch; }
+.ln.split { gap: 2.5ch; justify-content: flex-start; }
+.ln.split .speed { margin-left: auto; }
+#humTxt { min-width: 15ch; }
