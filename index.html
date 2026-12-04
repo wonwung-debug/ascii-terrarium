@@ -7,57 +7,41 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="panel">
-  <div class="bar">
-    <button id="btnSpray">분무</button>
-    <button id="btnLight">조명</button>
-    <button id="btnTrim">트리밍</button>
-    <button id="btnLid">뚜껑</button>
-    <button id="btnSeed" class="seed">씨앗 🌱</button>
-  </div>
-  <div class="bar sub">
-    <div id="env"></div>
-    <div class="speed">
-      <button data-speed="0">1배</button>
-      <button data-speed="1">10배</button>
-      <button data-speed="2">60배</button>
+<div id="frame">
+  <div class="rule"></div>
+  <div class="sec">
+    <div class="ln nw">
+      <button class="ab" id="btnSpray">[ 분무 ]</button>
+      <button class="ab" id="btnLight">[ 조명 ]</button>
+      <button class="ab" id="btnTrim">[ 트리밍 ]</button>
+      <button class="ab" id="btnLid">[ 뚜껑 ]</button>
+      <button class="ab" id="btnSeed">[ 씨앗 ]</button>
+    </div>
+    <div class="ln split nw">
+      <span id="env"></span>
+      <span class="speed">
+        <button class="ab" data-speed="0">1배</button>
+        <button class="ab" data-speed="1">10배</button>
+        <button class="ab" data-speed="2">60배</button>
+      </span>
     </div>
   </div>
-</header>
-
-<div id="toasts"></div>
-
-<main>
-  <div class="jarWrap panel">
-    <div id="jarBox">
-      <pre id="jar"></pre>
-      <div id="colHi"></div>
-    </div>
-    <div id="hint"></div>
+  <div class="rule"></div>
+  <div class="sec jarSec">
+    <div class="ln">&nbsp;</div>
+    <div class="jarBox"><pre id="jar"></pre><div id="colHi"></div></div>
+    <div class="ln center" id="hint">&nbsp;</div>
   </div>
-
-  <section class="panel mono" id="statusBox"></section>
-
-  <section class="panel" id="logWrap">
-    <ol id="log"></ol>
-  </section>
-</main>
-
-<div id="seedModal" class="modal hidden">
-  <div class="sheet panel">
-    <div class="sheetHead">
-      <h2>씨앗 상점</h2>
-      <span id="cash"></span>
-      <button id="btnClose" class="small">닫기 ✕</button>
-    </div>
-    <div class="sheetTools">
-      <button id="btnCash" class="small">+100 캐시 (베타 무료)</button>
-      <button id="btnAuto" class="small">자동분무</button>
-    </div>
-    <div id="plantList"></div>
-  </div>
+  <div class="rule"></div>
+  <div class="sec"><div class="ln" id="statusHead"></div></div>
+  <div class="rule inner"></div>
+  <div class="sec" id="statusList"></div>
+  <div class="sec hidden" id="seedSec"></div>
+  <div class="rule"></div>
+  <div class="sec"><div id="log"></div></div>
+  <div class="rule"></div>
 </div>
-
+<div id="toasts"></div>
 <script src="game.js"></script>
 </body>
 </html>

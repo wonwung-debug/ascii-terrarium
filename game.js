@@ -410,14 +410,19 @@ function renderJar() {
 }
 
 function renderTop() {
-  $('env').innerHTML = `<span>습도 <b>${humWord()}</b></span><span>조도 <b>${S.lightOn ? '밝음' : '어두움'}</b></span><span>💎 <b>${S.cash}</b></span>`;
-  document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === S.speedIdx));
-  $('btnLight').textContent = `조명 ${S.lightOn ? 'ON' : 'OFF'}`;
-  $('btnLight').classList.toggle('on', S.lightOn);
-  $('btnLid').textContent = S.lid ? '뚜껑 열기' : '뚜껑 닫기';
-  $('btnTrim').classList.toggle('on', ui.mode === 'trim');
+  $('env').textContent = `습도: ${humWord()}    조도: ${S.lightOn ? '밝음' : '어두움'}    캐시: ${S.cash}`;
+  document.querySelectorAll('[data-speed]').forEach(b => {
+    const on = +b.dataset.speed === S.speedIdx, lbl = ['1배', '10배', '60배'][b.dataset.speed];
+    b.textContent = on ? `[${lbl}]` : ` ${lbl} `;
+    b.classList.toggle('on', on);
+  });
+  $('btnLight').textContent = `[ 조명: ${S.lightOn ? 'ON' : 'OFF'} ]`;
+  $('btnLid').textContent = `[ 뚜껑: ${S.lid ? '닫힘' : '열림'} ]`;
+  $('btnTrim').textContent = ui.mode === 'trim' ? '[ 트리밍 ! ]' : '[ 트리밍 ]';
+  $('btnTrim').classList.toggle('warnOn', ui.mode === 'trim');
+  $('btnSeed').classList.toggle('on', ui.seedOpen);
   const left = SPRAY_COOLDOWN - (Date.now() - ui.lastSpray);
-  $('btnSpray').textContent = left > 0 ? `분무 (${Math.ceil(left / 1000)})` : '분무 💧';
+  $('btnSpray').textContent = left > 0 ? `[ 분무 ${Math.ceil(left / 1000)} ]` : '[ 분무 ]';
 }
 
 const CRIT_INFO = () => {
@@ -436,86 +441,89 @@ const CRIT_INFO = () => {
 const pad = (s, n) => { let w = 0; for (const ch of s) w += /[가-힣]/.test(ch) ? 2 : 1; return s + ' '.repeat(Math.max(1, n - w)); };
 
 function renderStatus() {
-  let html = `<span class="head">[ 테라리움 상태 ]</span>  ${dayNum()}일차 · 조명 ${S.lightOn ? '켜짐' : '꺼짐'} · 뚜껑 ${S.lid ? '닫힘' : '열림'} · 안정도 ${Math.round(stability())}%\n`;
-  html += `<span class="sep">${'-'.repeat(56)}</span>\n`;
-  if (!S.plants.length) html += '<span class="dim">  아직 심은 식물이 없어요. 위의 [씨앗 🌱]을 눌러보세요.</span>\n';
+  const head = `<span class="t">[ 테라리움 상태 ]</span>  ${dayNum()}일차 / 조명 ${S.lightOn ? '켜짐' : '꺼짐'} (안정도 ${Math.round(stability())}%)`;
+  if (head !== ui.headHTML) { $('statusHead').innerHTML = head; ui.headHTML = head; }
+  if (ui.seedOpen) return;
+  let html = '';
+  if (!S.plants.length) html += '<div class="ln dim">  아직 심은 식물이 없어요. [ 씨앗 ]을 눌러 심어보세요.</div>';
   for (const p of S.plants) {
     const d = P[p.type], needs = needsOf(p), bad = needs.length > 0;
     const stg = p.dead ? '시듦' : `성장 ${p.stage + 1}단계`;
-    const tags = bad ? needs.map(n => `<span class="bad">[${n}]</span>`).join(' ') : '<span class="good">[건강]</span>';
-    html += `${bad ? '<span class="bad">!</span>' : '<span class="good">*</span>'} <span style="color:${d.color}">${esc(pad(d.name, 18))}</span>${pad('[' + stg + ']', 13)}${tags}\n`;
+    const tags = bad ? `<span class="bad">${needs.map(n => `[${n}]`).join(' ')}</span>` : '<span class="good">[건강]</span>';
+    html += `<div class="ln">${bad ? '<span class="bad">!</span>' : '*'} <span class="c" style="color:${d.color}">${esc(pad(d.name, 20))}</span>${pad('[' + stg + ']', 14)}${tags}</div>`;
   }
-  for (const [nm, n, st] of CRIT_INFO()) html += `<span class="dim">* ${esc(pad(nm + ' x' + n, 18))}[${st}]</span>\n`;
-  if (html !== ui.statusHTML) { $('statusBox').innerHTML = html; ui.statusHTML = html; }
+  for (const [nm, n, st] of CRIT_INFO()) html += `<div class="ln">* ${esc(pad(nm + ' x' + n, 20))}[${st}]</div>`;
+  if (html !== ui.statusHTML) { $('statusList').innerHTML = html; ui.statusHTML = html; }
 }
 
 function renderLog() {
   if (!ui.logDirty) return;
   ui.logDirty = false;
   const el = $('log');
-  el.innerHTML = S.log.map(e => `<li><span class="t">[${e.d}일차]</span>${esc(e.m)}</li>`).join('');
+  el.innerHTML = S.log.map(e => `<div>[${e.d}일차] ${esc(e.m)}</div>`).join('');
   el.scrollTop = el.scrollHeight;
 }
 
 function render() { renderJar(); renderTop(); renderStatus(); renderLog(); }
 
-// ───────── 씨앗 상점 ─────────
-function openSeed() {
-  $('cash').textContent = `💎 ${S.cash} 캐시`;
-  $('btnAuto').textContent = S.autoOwned ? `자동분무 ${S.autoOn ? 'ON' : 'OFF'}` : `자동분무 구매 (${AUTO_COST}캐시)`;
-  $('btnAuto').classList.toggle('on', S.autoOwned && S.autoOn);
-  $('plantList').innerHTML = Object.entries(P).map(([id, d]) => {
-    if (d.locked) return `<button class="card" disabled><pre>?</pre><span class="nm">${d.name}</span><span class="meta">준비중</span></button>`;
-    const art = d.stages[2].map(l => esc(l)).join('\n');
-    return `<button class="card" data-buy="${id}"><pre style="color:${d.color}">${art}</pre><span class="nm">${d.name}</span>
-      <span class="meta">${d.light === 'sun' ? '☀ 양지' : '☁ 음지'} · 습도 ${d.hum[0]}~${d.hum[1]}%</span>
-      ${d.caution ? '<span class="meta warn">과습 주의</span>' : ''}<span class="price">💎 ${PLANT_COST}</span></button>`;
-  }).join('');
-  $('seedModal').classList.remove('hidden');
+// ───────── 씨앗 (상태창 자리에 목록 표시) ─────────
+function renderSeed() {
+  let html = `<div class="ln"><span class="t">[ 씨앗 ]</span>  심을 식물을 고르세요 · 캐시: ${S.cash}</div><div class="ln">&nbsp;</div>`;
+  for (const [id, d] of Object.entries(P)) {
+    if (d.locked) { html += `<div class="ln row off">  ${pad(d.name, 20)}준비중</div>`; continue; }
+    html += `<div class="ln row" data-buy="${id}">  <span class="c" style="color:${d.color}">${esc(pad(d.name, 20))}</span>${pad(d.light === 'sun' ? '양지' : '음지', 6)}${pad(`습도 ${d.hum[0]}~${d.hum[1]}%`, 15)}${d.caution ? '<span class="bad">과습주의</span>' : '        '}  [ ${PLANT_COST}캐시 ]</div>`;
+  }
+  html += `<div class="ln">&nbsp;</div><div class="ln">  <button class="ab" id="btnCash">[ +100 캐시 (베타) ]</button><button class="ab" id="btnAuto">[ 자동분무: ${S.autoOwned ? (S.autoOn ? 'ON' : 'OFF') : AUTO_COST + '캐시'} ]</button><button class="ab" id="btnClose">[ 닫기 ]</button></div>`;
+  $('seedSec').innerHTML = html;
+  $('btnClose').onclick = closeSeed;
+  $('btnCash').onclick = () => { S.cash += 100; addLog('베타 캐시 +100'); renderSeed(); render(); };
+  $('btnAuto').onclick = () => {
+    if (!S.autoOwned) {
+      if (S.cash < AUTO_COST) { hint('캐시가 부족해요'); return; }
+      S.cash -= AUTO_COST; S.autoOwned = S.autoOn = true; addLog('자동분무를 들였다');
+    } else { S.autoOn = !S.autoOn; addLog(`자동분무 ${S.autoOn ? 'ON' : 'OFF'}`); }
+    renderSeed(); render();
+  };
 }
-const closeSeed = () => $('seedModal').classList.add('hidden');
+function openSeed() {
+  ui.seedOpen = true; ui.mode = null;
+  $('statusList').classList.add('hidden'); $('seedSec').classList.remove('hidden');
+  renderSeed(); render();
+}
+function closeSeed() {
+  ui.seedOpen = false;
+  $('seedSec').classList.add('hidden'); $('statusList').classList.remove('hidden');
+  ui.statusHTML = ''; render();
+}
 
-function hint(msg) { $('hint').textContent = msg; clearTimeout(ui.hintT); ui.hintT = setTimeout(() => { $('hint').textContent = modeHint(); }, 2500); }
+function hint(msg) { $('hint').textContent = msg; clearTimeout(ui.hintT); ui.hintT = setTimeout(() => { $('hint').textContent = modeHint() || ' '; }, 2500); }
 function modeHint() {
-  if (ui.placing) return `${P[ui.placing].name}을(를) 심을 자리를 클릭하세요 (Esc 취소)`;
-  if (ui.mode === 'trim') return '✂ 트리밍: 다듬을 식물을 클릭하세요';
+  if (ui.placing) return `${P[ui.placing].name}: 심을 자리를 클릭하세요 (Esc 취소)`;
+  if (ui.mode === 'trim') return '트리밍: 다듬을 식물을 클릭하세요';
   return '';
 }
 
-// 클릭 좌표 → 병 내부 칸
 function cellAt(e) {
-  const jar = $('jar'), r = jar.getBoundingClientRect(), cs = getComputedStyle(jar);
-  const pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop);
-  const cw = (jar.clientWidth - pl - parseFloat(cs.paddingRight)) / (W + 2);
-  const lh = (jar.clientHeight - pt - parseFloat(cs.paddingBottom)) / (H + 3);
-  const x = Math.floor((e.clientX - r.left - pl) / cw) - 1, y = Math.floor((e.clientY - r.top - pt) / lh) - 2;
-  return { x, y, cw, lh, pl, pt, ok: x >= 0 && x < W && y >= 0 && y < H };
+  const jar = $('jar'), r = jar.getBoundingClientRect();
+  const cw = r.width / (W + 2), lh = r.height / (H + 3);
+  const x = Math.floor((e.clientX - r.left) / cw) - 1, y = Math.floor((e.clientY - r.top) / lh) - 2;
+  return { x, y, cw, lh, off: jar.offsetLeft, ok: x >= 0 && x < W && y >= 0 && y < H };
 }
 
 // ───────── 입력 ─────────
 function bind() {
   document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { S.speedIdx = +b.dataset.speed; render(); });
   $('btnSpray').onclick = () => { manualSpray(); render(); };
-  $('btnLight').onclick = () => { S.lightOn = !S.lightOn; addLog(S.lightOn ? '조명을 켰다 💡' : '조명을 껐다 🌙'); render(); };
+  $('btnLight').onclick = () => { S.lightOn = !S.lightOn; addLog(S.lightOn ? '조명을 켰다' : '조명을 껐다'); render(); };
   $('btnLid').onclick = () => { S.lid = !S.lid; addLog(S.lid ? '뚜껑을 닫았다' : '뚜껑을 열었다 (증발 2배)'); render(); };
-  $('btnTrim').onclick = () => { ui.mode = ui.mode === 'trim' ? null : 'trim'; ui.placing = null; $('hint').textContent = modeHint(); render(); };
-  $('btnSeed').onclick = openSeed;
-  $('btnClose').onclick = closeSeed;
-  $('seedModal').onclick = e => { if (e.target.id === 'seedModal') closeSeed(); };
-  $('btnCash').onclick = () => { S.cash += 100; addLog('베타 캐시 +100'); openSeed(); render(); };
-  $('btnAuto').onclick = () => {
-    if (!S.autoOwned) {
-      if (S.cash < AUTO_COST) { hint('캐시가 부족해요'); return; }
-      S.cash -= AUTO_COST; S.autoOwned = S.autoOn = true; addLog('자동분무를 들였다');
-    } else { S.autoOn = !S.autoOn; addLog(`자동분무 ${S.autoOn ? 'ON' : 'OFF'}`); }
-    openSeed(); render();
-  };
-  $('plantList').onclick = e => {
+  $('btnTrim').onclick = () => { ui.mode = ui.mode === 'trim' ? null : 'trim'; ui.placing = null; $('hint').textContent = modeHint() || ' '; render(); };
+  $('btnSeed').onclick = () => (ui.seedOpen ? closeSeed() : openSeed());
+  $('seedSec').onclick = e => {
     const b = e.target.closest('[data-buy]');
     if (!b) return;
     if (S.cash < PLANT_COST) { hint('캐시가 부족해요'); return; }
-    ui.placing = b.dataset.buy; ui.mode = null; closeSeed();
-    $('hint').textContent = modeHint(); render();
+    ui.placing = b.dataset.buy; closeSeed();
+    $('hint').textContent = modeHint();
   };
   const jar = $('jar'), hi = $('colHi');
   jar.onmousemove = e => {
@@ -523,24 +531,24 @@ function bind() {
     const c = cellAt(e);
     if (!c.ok) { hi.style.display = 'none'; return; }
     const [l, r] = footprint(ui.placing, c.x);
-    Object.assign(hi.style, { display: 'block', left: c.pl + (l + 1) * c.cw + 'px', width: (r - l + 1) * c.cw + 'px', top: c.pt + 2 * c.lh + 'px', height: AIR * c.lh + 'px',
-      background: canPlace(ui.placing, c.x) ? 'rgba(143,207,106,.2)' : 'rgba(242,155,139,.22)' });
+    Object.assign(hi.style, { display: 'block', left: c.off + (l + 1) * c.cw + 'px', width: (r - l + 1) * c.cw + 'px', top: 2 * c.lh + 'px', height: AIR * c.lh + 'px',
+      background: canPlace(ui.placing, c.x) ? 'rgba(21,128,61,.12)' : 'rgba(194,65,12,.14)' });
   };
   jar.onmouseleave = () => { hi.style.display = 'none'; };
   jar.onclick = e => {
     const { x, y, ok } = cellAt(e);
     if (!ok) return;
-    if (ui.placing) { place(ui.placing, x); hi.style.display = 'none'; $('hint').textContent = modeHint(); render(); return; }
+    if (ui.placing) { place(ui.placing, x); hi.style.display = 'none'; $('hint').textContent = modeHint() || ' '; render(); return; }
     const pb = S.crit.pill.find(b => y === AIR && (x === b.x || x === b.x + 1));
     if (pb) { pb.curl = Date.now() + 3000; addLog('공벌레가 동그랗게 몸을 말았다 (o)'); render(); return; }
     const id = ui.own && ui.own[y][x];
     if (!id) return;
     const p = S.plants.find(q => q.id === id), d = P[p.type];
     if (ui.mode === 'trim' || p.dead) trim(p);
-    else hint(`${d.name} — 자리 습도 ${humWord(plantHum(p))} (권장 ${d.hum[0]}~${d.hum[1]}%) · ${d.light === 'sun' ? '양지' : '음지'} · 건강 ${Math.round(p.health * 100)}%`);
+    else hint(`${d.name} - 자리 습도 ${humWord(plantHum(p))} (권장 ${d.hum[0]}~${d.hum[1]}%) / ${d.light === 'sun' ? '양지' : '음지'}`);
     render();
   };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { ui.placing = null; ui.mode = null; closeSeed(); $('colHi').style.display = 'none'; $('hint').textContent = ''; render(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { ui.placing = null; ui.mode = null; if (ui.seedOpen) closeSeed(); hi.style.display = 'none'; $('hint').textContent = ' '; render(); } });
   window.addEventListener('beforeunload', save);
 }
 
