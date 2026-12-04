@@ -2,7 +2,7 @@
 /* 아스키 테라리움 프로토타입 v2 — 조명 ON/OFF, 코지 레이아웃 */
 
 // ───────── 상수 ─────────
-const W = 36, H = 16, SOIL = 4, AIR = H - SOIL, BASE_Y = AIR - 1;
+const W = 26, H = 18, SOIL = 4, AIR = H - SOIL, BASE_Y = AIR - 1;
 const DAY = 600;                       // 1배속: 현실 10분 = 1일
 const SPEEDS = [1, 10, 60];            // 10배: 1분 = 1일, 60배: 10초 = 1일
 const BROWN = '#92400e';
@@ -436,13 +436,18 @@ function rowHTML(chars, cols) {
 function renderJar() {
   const { ch, col, own } = buildGrid();
   ui.own = own;
-  const glass = S.hum >= 85 ? '#9fd3e6' : '#c9b38f';
-  const lid = '#b98a55';
-  const lines = [];
-  lines.push(rowHTML([' ', ' ', ...(S.lid ? '.' + '='.repeat(W - 4) + '.' : ' '.repeat(W - 2)), ' ', ' '], Array(W + 2).fill(lid)));
-  lines.push(rowHTML(['.', ...'-'.repeat(W), '.'], Array(W + 2).fill(glass)));
+  // 유리병 실루엣: 뚜껑 → 목 → 어깨 → 몸통 → 둥근 바닥
+  const glass = S.hum >= 85 ? '#5fa8c4' : '#8a8a8a';
+  const lid = '#8a5a2b';
+  const N = W + 2, lines = [];
+  const row = (s, c) => rowHTML([...s], Array(N).fill(c));
+  const neckW = W - 6;
+  lines.push(S.lid ? row('   [' + '='.repeat(neckW + 2) + ']   ', lid) : row(' '.repeat(N), lid));
+  lines.push(row('    |' + '_'.repeat(neckW) + '|    ', glass));
+  lines.push(row("  .'" + ' '.repeat(neckW + 2) + "'.  ", glass));
+  lines.push(row(' /' + ' '.repeat(N - 4) + '\\ ', glass));
   for (let y = 0; y < H; y++) lines.push(rowHTML(['|', ...ch[y], '|'], [glass, ...col[y], glass]));
-  lines.push(rowHTML([' ', "'", ...'-'.repeat(W - 2), "'", ' '], Array(W + 2).fill(glass)));
+  lines.push(row(' \\' + '_'.repeat(N - 4) + '/ ', glass));
   const html = lines.join('\n');
   if (html !== ui.jarHTML) { $('jar').innerHTML = html; ui.jarHTML = html; }
   $('jar').className = (lit() ? 'lit' : 'dark') + (ui.placing ? ' placing' : '');
@@ -496,9 +501,9 @@ function renderStatus() {
   if (!S.plants.length) html += '<div class="ln dim">  아직 심은 식물이 없어요. [ 씨앗 ]을 눌러 심어보세요.</div>';
   for (const p of S.plants) {
     const d = P[p.type], needs = needsOf(p), bad = needs.length > 0;
-    const stg = p.dead ? '시듦' : `성장 ${p.stage + 1}단계`;
+    const stg = p.dead ? '시듦' : `${p.stage + 1}단계`;
     const tags = bad ? needs.map(n => `<span class="${n === '과습' ? 'blue' : 'red'}">[${n}]</span>`).join(' ') : '<span class="green">[건강]</span>';
-    html += `<div class="ln">${bad ? '<span class="red">!</span>' : '*'} ${esc(pad(d.name, 20))}${pad('[' + stg + ']', 14)}${tags}</div>`;
+    html += `<div class="ln prow"><span>${bad ? '<span class="red">!</span>' : '*'} ${esc(pad(d.name, 13))}${pad('[' + stg + ']', 8)}${tags}</span><button class="ab del" data-del="${p.id}">[삭제]</button></div>`;
   }
   for (const [nm, n, st] of CRIT_INFO()) html += `<div class="ln">* ${esc(pad(nm + ' x' + n, 20))}[${st}]</div>`;
   if (html !== ui.statusHTML) { $('statusList').innerHTML = html; ui.statusHTML = html; }
@@ -518,8 +523,8 @@ function render() { renderJar(); renderTop(); renderStatus(); renderLog(); }
 function renderSeed() {
   let html = `<div class="ln"><span class="t">[ 씨앗 ]</span>  심을 식물을 고르세요 · 캐시: ${S.cash}</div><div class="ln">&nbsp;</div>`;
   for (const [id, d] of Object.entries(P)) {
-    if (d.locked) { html += `<div class="ln row off">  ${pad(d.name, 20)}준비중</div>`; continue; }
-    html += `<div class="ln row" data-buy="${id}">  <span class="c" style="color:${d.color}">${esc(pad(d.name, 20))}</span>${pad(d.light === 'sun' ? '양지' : '음지', 6)}${pad(`습도 ${d.hum[0]}~${d.hum[1]}%`, 15)}${d.caution ? '<span class="bad">과습주의</span>' : '        '}  [ ${PLANT_COST}캐시 ]</div>`;
+    if (d.locked) { html += `<div class="ln row off">  ${pad(d.name, 16)}준비중</div>`; continue; }
+    html += `<div class="ln row" data-buy="${id}"> <span class="c" style="color:${d.color}">${esc(pad(d.name, 16))}</span>${pad(d.light === 'sun' ? '양지' : '음지', 5)}${pad(`${d.hum[0]}~${d.hum[1]}%`, 8)}${d.caution ? '<span class="red">과습주의</span>' : '        '} [${PLANT_COST}]</div>`;
   }
   html += `<div class="ln">&nbsp;</div><div class="ln">  <button class="ab" id="btnCash">[ +100 캐시 (베타) ]</button><button class="ab" id="btnAuto">[ 자동분무: ${S.autoOwned ? (S.autoOn ? 'ON' : 'OFF') : AUTO_COST + '캐시'} ]</button><button class="ab" id="btnClose">[ 닫기 ]</button></div>`;
   $('seedSec').innerHTML = html;
@@ -553,14 +558,29 @@ function modeHint() {
 
 function cellAt(e) {
   const jar = $('jar'), r = jar.getBoundingClientRect();
-  const cw = r.width / (W + 2), lh = r.height / (H + 3);
-  const x = Math.floor((e.clientX - r.left) / cw) - 1, y = Math.floor((e.clientY - r.top) / lh) - 2;
+  const cw = r.width / (W + 2), lh = r.height / (H + 5);
+  const x = Math.floor((e.clientX - r.left) / cw) - 1, y = Math.floor((e.clientY - r.top) / lh) - 4;
   return { x, y, cw, lh, off: jar.offsetLeft, ok: x >= 0 && x < W && y >= 0 && y < H };
 }
 
 // ───────── 입력 ─────────
 function bind() {
   document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { S.speedIdx = +b.dataset.speed; render(); });
+  $('btnReset').onclick = () => {
+    if (!confirm('모든 식물과 기록이 지워져요. 테라리움을 리셋할까요?')) return;
+    S = newState(); ui.placing = null; ui.mode = null; ui.statusHTML = ''; ui.headHTML = '';
+    addLog('테라리움을 새로 시작했다'); save(); render();
+  };
+  $('statusList').onclick = e => {
+    const b = e.target.closest('[data-del]');
+    if (!b) return;
+    const p = S.plants.find(q => q.id === +b.dataset.del);
+    if (!p || !confirm(`${P[p.type].name}을(를) 삭제할까요?`)) return;
+    S.plants = S.plants.filter(q => q !== p);
+    if (S.crit.aphidOn === p.id) { S.crit.aphids = 0; S.crit.lady = 0; }
+    if (S.crit.snail && S.crit.snail.plant === p.id) S.crit.snail = null;
+    addLog(`${P[p.type].name}을(를) 뽑았다`); render();
+  };
   $('btnSpray').onclick = () => { manualSpray(); render(); };
   $('lightSlider').oninput = e => { S.light = +e.target.value; render(); };
   $('lightSlider').onchange = () => addLog(`조도를 ${S.light}%로 맞췄다`);
@@ -580,7 +600,7 @@ function bind() {
     const c = cellAt(e);
     if (!c.ok) { hi.style.display = 'none'; return; }
     const [l, r] = footprint(ui.placing, c.x);
-    Object.assign(hi.style, { display: 'block', left: c.off + (l + 1) * c.cw + 'px', width: (r - l + 1) * c.cw + 'px', top: 2 * c.lh + 'px', height: AIR * c.lh + 'px',
+    Object.assign(hi.style, { display: 'block', left: c.off + (l + 1) * c.cw + 'px', width: (r - l + 1) * c.cw + 'px', top: 4 * c.lh + 'px', height: AIR * c.lh + 'px',
       background: canPlace(ui.placing, c.x) ? 'rgba(21,128,61,.12)' : 'rgba(194,65,12,.14)' });
   };
   jar.onmouseleave = () => { hi.style.display = 'none'; };

@@ -1,11 +1,11 @@
 * { box-sizing: border-box; }
-:root { --fs: min(15px, calc((100vw - 12px) / 37)); --lh: 1.6; }
+:root { --fs: min(15px, calc((100vw - 10px) / 25.5)); --lh: 1.6; }
 body {
   margin: 0; background: #fff; color: #1a1a1a;
   font-family: Consolas, "D2Coding", "Courier New", monospace;
   font-size: var(--fs); line-height: var(--lh);
 }
-#frame { width: 66ch; margin: 16px auto; }
+#frame { width: 46ch; margin: 10px auto; }
 
 /* 가로선: +-----+ */
 .rule { position: relative; height: calc(var(--lh) * 1em); overflow: hidden; white-space: pre; color: #444; }
@@ -82,3 +82,18 @@ body {
 .ln.split { gap: 2.5ch; justify-content: flex-start; }
 .ln.split .speed { margin-left: auto; }
 #humTxt { min-width: 15ch; }
+
+/* v5: 휴대폰 폭 */
+.ln.nw { white-space: normal; display: flex; flex-wrap: wrap; column-gap: 1.2ch; }
+.ln.nw .ab { margin-right: 0; }
+.ln.split .speed { margin-left: auto; }
+#statusList .ln, #statusHead { white-space: pre-wrap; }
+.prow { display: flex; justify-content: space-between; gap: 1ch; }
+.prow .del { margin: 0; color: #888; flex: none; }
+.prow .del:hover { color: #fff; }
+#btnReset { color: #888; }
+#lightSlider { width: 9ch; }
+#jar { line-height: 1.15; }
+#statusList .ln, #statusHead { word-break: keep-all; }
+.ln.split .speed { margin-left: 0; flex-basis: 100%; }
+.ln.nw { column-gap: 1ch; }
